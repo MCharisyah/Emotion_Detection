@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Emotion Detector</title>
+
+    <!-- face-api.js -->
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+
+  <!-- Firebase Core -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+
+  <!-- Firebase Firestore -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <!-- Firebase Analytics -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-analytics-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCgRii-HLNetz2sRvllOUBMgxKNN_0GX2I",
+      authDomain: "emotion-recognition-21026.firebaseapp.com",
+      projectId: "emotion-recognition-21026",
+      storageBucket: "emotion-recognition-21026.firebasestorage.app",
+      messagingSenderId: "545267335837",
+      appId: "1:545267335837:web:db4bb98584d2edbe17ca74",
+      measurementId: "G-P7M61X27FK" // <-- ✅ add this
+    };
+
+  // Initialize Firebase
+  firebase.initializeApp(firebaseConfig);
+
+  // Enable offline persistence
+  firebase.firestore().enablePersistence()
+    .catch(function(err) {
+      if (err.code === 'failed-precondition') {
+        console.warn("⚠️ Offline persistence failed: Multiple tabs open.");
+      } else if (err.code === 'unimplemented') {
+        console.warn("⚠️ Offline persistence not available in this browser.");
+      }
+    });
+
+  // Initialize Firestore
+  const db = firebase.firestore();
+
+  // Initialize Analytics
+  firebase.analytics();
+
+  </script>
+
+
+  <style>
+    :root {
+      --bg-dark: #1e1e2f;
+      --bg-light: #b2e6f8;
+      --card-bg-dark: rgba(255, 255, 255, 0.08);
+      --card-bg-light: rgba(0, 0, 0, 0.08);
+      --text-dark: #ffffff;
+      --text-light: #1e1e1e;
+      --highlight: #4ecd61;
+    }
+
+    [data-theme="dark"] {
+      --bg: var(--bg-dark);
+      --card-bg: var(--card-bg-dark);
+      --text: var(--text-dark);
+    }
+
+    [data-theme="light"] {
+      --bg: var(--bg-light);
+      --card-bg: var(--card-bg-light);
+      --text: var(--text-light);
+    }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 20px;
+      max-width: 1920px;
+      transition: background 0.3s, color 0.3s;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 40px;
+    }
+
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
+      border-radius: 15px;
+      overflow: hidden;
+      box-shadow: 0 0 20px rgba(0,0,0,0.4);
+    }
+
+    #video, #overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .controls {
+      margin: 30px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn, .toggle {
+      background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+      color: white;
+      padding: 12px 24px;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.3s ease;
+    }
+
+    .btn:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    .emotion-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      gap: 15px;
+      margin-top: 20px;
+      max-width: 1000px;
+      width: 100%;
+    }
+
+    .emotion-card {
+      background: v     ar(--card-bg);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      border: 1px solid rgba(255,255,255,0.2);
+      transition: all 0.3s;
+    }
+
+    .emotion-card.active {
+      background: rgba(255,255,255,0.15);
+      box-shadow: 0 0 10px var(--highlight);
+      transform: scale(1.05);
+    }
+
+    .emoji {
+      font-size: 1.5rem;
+    }
+
+    .bar {
+      background: rgba(255, 255, 255, 0.3);
+      height: 6px;
+      border-radius: 4px;
+      margin-top: 8px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--highlight);
+      width: 0%;
+      transition: width 0.3s;
+    }
+
+    .emotion-name {
+      font-size: 0.9rem;
+      margin-top: 6px;
+    }
+
+    .toggle {
+      background: transparent;
+      border: 2px solid var(--text);
+      color: var(--text);
+    }
+
+    .toggle:hover {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    @media (min-width: 1440px) {
+      body { font-size: 18px; }
+      h1 { font-size: 3rem; }
+      .btn, .toggle { font-size: 1.2rem; padding: 16px 32px; }
+      .emoji { font-size: 2.2rem; }
+    }
+
+    .flash {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: white;
+    opacity: 0.7;
+    z-index: 9999;
+    pointer-events: none;
+    animation: flashFade 0.3s ease-out forwards;
+    }
+
+  @keyframes flashFade {
+    0% { opacity: 0.7; }
+    100% { opacity: 0; }
+  }
+
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Ladies and Gentlemen<br>Please Rate Our Booth</h1>
+</header>
+
+  <div class="video-wrapper">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="overlay"></canvas>
+  </div>
+
+<div class="controls">
+    <input type="text" id="noregInput" placeholder="Enter Noreg" style="padding: 10px; border-radius: 8px; border: 1px solid #ccc;">
+    <button class="btn" id="startBtn">Start Detection</button>
+    <button class="btn" id="stopBtn" disabled>Stop</button>
+    <button class="btn" id="captureBtn" disabled>Capture Emotion</button>
+    <button class="toggle" id="themeToggle">Toggle Theme</button>
+</div>
+
+
+  <div class="emotion-cards" id="emotionCards"></div>
+
+  <div id="flashEffect" style="display: none;"></div>
+
+  <script>
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('overlay');
+  const ctx = canvas.getContext('2d');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const captureBtn = document.getElementById('captureBtn');
+  const themeToggle = document.getElementById('themeToggle');
+  const emotionCards = document.getElementById('emotionCards');
+
+  let detecting = false;
+  let stream = null;
+  let animationFrameId = null;
+  let lastExpressions = {};
+    
+  const emotions = [
+    { name: "sad", emoji: "😢" },
+    { name: "neutral", emoji: "😐" },
+    { name: "happy", emoji: "😊" },
+    { name: "surprised", emoji: "😮" }
+  ];
+
+  function createEmotionCards() {
+    const descriptions = {
+      sad: "Poor",
+      neutral: "Average",
+      happy: "Good",
+      surprised: "Amazing"
+    };
+
+    emotionCards.innerHTML = '';
+    emotions.forEach(e => {
+      const card = document.createElement('div');
+      card.className = 'emotion-card';
+      card.id = `${e.name}-card`;
+      card.innerHTML = `
+        <div class="emoji">${e.emoji}</div>
+        <div class="bar"><div class="bar-fill" id="${e.name}-fill"></div></div>
+        <div class="emotion-name" id="${e.name}-text">0%</div>
+        <div class="emotion-description">${descriptions[e.name]}</div>
+      `;
+      emotionCards.appendChild(card);
+    });
+  }
+
+  function showFlashEffect() {
+    const flash = document.getElementById("flashEffect");
+    flash.style.display = "block";
+    flash.style.position = "fixed";
+    flash.style.top = 0;
+    flash.style.left = 0;
+    flash.style.width = "100%";
+    flash.style.height = "100%";
+    flash.style.backgroundColor = "white";
+    flash.style.opacity = 1;
+    flash.style.zIndex = 9999;
+    flash.style.transition = "opacity 0.4s";
+
+    setTimeout(() => {
+      flash.style.opacity = 0;
+    }, 50);
+
+    setTimeout(() => {
+      flash.style.display = "none";
+    }, 400);
+  }
+
+
+  function updateEmotionDisplay(expressions) {
+    lastExpressions = expressions;
+    let topEmotion = { name: '', value: 0 };
+    emotions.forEach(({ name }) => {
+      const value = Math.round((expressions[name] || 0) * 100);
+      document.getElementById(`${name}-fill`).style.width = `${value}%`;
+      document.getElementById(`${name}-text`).textContent = `${value}%`;
+      const card = document.getElementById(`${name}-card`);
+      card.classList.remove('active');
+      if (value > topEmotion.value) topEmotion = { name, value };
+    });
+    if (topEmotion.value > 25) {
+      document.getElementById(`${topEmotion.name}-card`).classList.add('active');
+    }
+  }
+
+  async function loadModels() {
+    const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+    await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+    await faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL);
+  }
+
+  async function startVideo() {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = stream;
+    return new Promise(resolve => video.onloadedmetadata = resolve);
+  }
+
+  async function detect() {
+    if (!detecting) return;
+
+    const result = await faceapi
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceExpressions();
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (result) {
+      const { x, y, width, height } = result.detection.box;
+      const expressions = result.expressions;
+      const sorted = Object.entries(expressions).sort((a, b) => b[1] - a[1]);
+      const top = sorted[0];
+
+      ctx.strokeStyle = "#4ecdc4";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, width, height);
+      ctx.font = "16px Segoe UI";
+      ctx.fillStyle = "#4ecdc4";
+      ctx.fillText(`${top[0]} (${(top[1] * 100).toFixed(1)}%)`, x, y - 10);
+
+      updateEmotionDisplay(expressions);
+    }
+
+    animationFrameId = requestAnimationFrame(detect);
+  }
+
+  async function captureTopEmotion() {
+    const sorted = Object.entries(lastExpressions).sort((a, b) => b[1] - a[1]);
+    const top = sorted[0];
+    const name = top[0];
+    const noreg = document.getElementById('noregInput').value.trim();
+
+    if (!noreg) {
+      alert("Please enter your Noreg first.");
+      return;
+    }
+
+    // ✨ Flash effect
+    showFlashEffect();
+
+    // 🧠 Score mapping
+    const scoreMap = {
+      sad: 1,
+      neutral: 2,
+      happy: 3,
+      surprised: 4
+    };
+
+    const score = scoreMap[name] || 0; // Default to 0 if unmatched
+
+    try {
+      await db.collection("emotions").add({
+        noreg: noreg,
+        expression: name,
+        score: score, // 👈 Add this line
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      console.log(`Logged to Firestore: ${noreg} - ${name} (score: ${score})`);
+    } catch (error) {
+      console.error("Failed to log to Firestore:", error);
+    }
+  }
+
+
+  startBtn.addEventListener('click', async () => {
+    startBtn.disabled = true;
+    await loadModels();
+    await startVideo();
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    createEmotionCards();
+    stopBtn.disabled = false;
+    captureBtn.disabled = false;
+    detecting = true;
+    detect();
+  });
+
+  stopBtn.addEventListener('click', () => {
+    detecting = false;
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    captureBtn.disabled = true;
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    emotions.forEach(e => {
+      document.getElementById(`${e.name}-fill`).style.width = '0%';
+      document.getElementById(`${e.name}-text`).textContent = '0%';
+      document.getElementById(`${e.name}-card`).classList.remove('active');
+    });
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+      stream = null;
+    }
+  });
+
+  captureBtn.addEventListener('click', captureTopEmotion);
+
+  themeToggle.addEventListener("click", () => {
+    const root = document.documentElement;
+    const current = root.getAttribute("data-theme");
+    root.setAttribute("data-theme", current === "dark" ? "light" : "dark");
+  });
+</script>
+</body>
+</html>
+
